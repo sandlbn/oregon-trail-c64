@@ -1,524 +1,396 @@
-// events.c - Oregon Trail C64 - Random events
-// Based on the event system from the 1978 BASIC version
-// Lines 1200+ in original
-
 #include <stdio.h>
 #include "game.h"
+#include "gfx.h"
 
-// ============================================================
-// Generate a random event (or none)
-// Returns EVT_* constant
 // ============================================================
 uint8_t event_generate(void)
 {
-    uint8_t roll;
+    uint8_t roll, chance;
 
-    // ~40% chance of something happening each turn
-    if (!rand_percent(40)) {
-        return EVT_NONE;
-    }
+    chance = 35;
+    if (game.pace == PACE_GRUELING) chance = 50;
+    else if (game.pace == PACE_STRENUOUS) chance = 40;
 
-    roll = rand_range(1, 16);
+    if (!rand_percent(chance)) return EVT_NONE;
 
-    // Weight certain events based on conditions
-    if (game.date_month >= 10 && roll < 5) {
-        return EVT_COLD_WEATHER;  // more likely in late season
-    }
+    roll = rand_range(1, 20);
 
-    switch (roll) {
-        case 1:  return EVT_WAGON_BREAK;
-        case 2:  return EVT_ILLNESS;
-        case 3:  return EVT_BAD_WEATHER;
-        case 4:  return EVT_BANDITS;
-        case 5:  return EVT_WILD_ANIMALS;
-        case 6:  return EVT_LOST_TRAIL;
-        case 7:  return EVT_HEAVY_FOG;
-        case 8:  return EVT_POISONED_WATER;
-        case 9:  return EVT_ROUGH_TRAIL;
-        case 10: return EVT_HAIL_STORM;
-        case 11: return EVT_OX_INJURY;
-        case 12: return EVT_FIRE;
-        case 13: return EVT_THIEF;
-        case 14: return EVT_COLD_WEATHER;
-        case 15: return EVT_FIND_WAGON;
-        case 16: return EVT_ILLNESS;
-        default: return EVT_NONE;
-    }
+    if (game.date_month >= 10 && roll < 5) return EVT_COLD_WEATHER;
+
+    if (roll <= 2)  return EVT_WAGON_BREAK;
+    if (roll <= 4)  return EVT_ILLNESS;
+    if (roll <= 5)  return EVT_BAD_WEATHER;
+    if (roll <= 6)  return EVT_BANDITS;
+    if (roll <= 7)  return EVT_WILD_ANIMALS;
+    if (roll <= 8)  return EVT_LOST_TRAIL;
+    if (roll <= 9)  return EVT_POISONED_WATER;
+    if (roll <= 10) return EVT_ROUGH_TRAIL;
+    if (roll <= 11) return EVT_OX_INJURY;
+    if (roll <= 12) return EVT_FIRE;
+    if (roll <= 13) return EVT_THIEF;
+    if (roll <= 14) return EVT_COLD_WEATHER;
+    if (roll <= 15) return EVT_FIND_WAGON;
+    if (roll <= 16) return EVT_INDIAN_HELP;
+    if (roll <= 17) return EVT_BERRY_PICKING;
+    if (roll <= 18) return EVT_GRAVE_MARKER;
+    if (roll <= 19) return EVT_HAIL_STORM;
+    return EVT_HEAVY_FOG;
+}
+
+// Helper: subtract safely from int16
+static void sub_clamp(int16_t *val, int16_t amount)
+{
+    *val -= amount;
+    if (*val < 0) *val = 0;
 }
 
 // ============================================================
-// Execute an event
-// ============================================================
 void event_execute(uint8_t event_type)
 {
+    int16_t loss;
+
     screen_println("");
     screen_println("*** EVENT ***");
 
     switch (event_type) {
-        case EVT_WAGON_BREAK:
-            event_wagon_break();
-            break;
-
-        case EVT_ILLNESS:
-            event_illness();
-            break;
-
-        case EVT_BAD_WEATHER:
-            event_bad_weather();
-            break;
-
-        case EVT_BANDITS:
-            event_bandits();
-            break;
-
-        case EVT_WILD_ANIMALS:
-            screen_println("WILD ANIMALS ATTACK!");
-            if (game.ammo >= 20) {
-                screen_println("YOU FIRE AT THEM AND DRIVE");
-                screen_println("THEM OFF!");
-                game.ammo -= 20;
-            } else {
-                screen_println("YOU DON'T HAVE ENOUGH AMMO!");
-                screen_println("THEY DAMAGE YOUR SUPPLIES.");
-                game.food -= rand_range(10, 30);
-                if (game.food < 0) game.food = 0;
-                game.party_health -= 8;
-            }
-            break;
-
-        case EVT_LOST_TRAIL:
-            screen_println("YOU'VE LOST THE TRAIL!");
-            screen_println("YOU WANDER FOR DAYS...");
-            game.food -= rand_range(5, 15);
-            if (game.food < 0) game.food = 0;
-            // Lost time = fewer miles (handled by not adding)
-            break;
-
-        case EVT_HEAVY_FOG:
-            screen_println("HEAVY FOG --- LOSS OF TIME.");
-            break;
-
-        case EVT_POISONED_WATER:
-            screen_println("BAD WATER! THE WATER SOURCE");
-            screen_println("WAS CONTAMINATED.");
-            game.party_health -= rand_range(5, 15);
-            game.sick = true;
-            break;
-
-        case EVT_ROUGH_TRAIL:
-            screen_println("VERY ROUGH TRAIL AHEAD!");
-            screen_println("THE WAGON TAKES A BEATING.");
-            game.misc_supplies -= rand_range(3, 10);
-            if (game.misc_supplies < 0) game.misc_supplies = 0;
-            break;
-
-        case EVT_HAIL_STORM:
-            screen_println("A HAIL STORM DAMAGES");
-            screen_println("YOUR SUPPLIES AND WAGON!");
-            game.food -= rand_range(5, 15);
-            game.misc_supplies -= rand_range(2, 8);
-            if (game.food < 0) game.food = 0;
-            if (game.misc_supplies < 0) game.misc_supplies = 0;
-            break;
-
-        case EVT_FIRE:
-            screen_println("FIRE IN THE CAMP! YOU LOSE");
-            screen_println("SOME FOOD AND SUPPLIES!");
-            game.food -= rand_range(20, 50);
-            game.misc_supplies -= rand_range(5, 15);
-            if (game.food < 0) game.food = 0;
-            if (game.misc_supplies < 0) game.misc_supplies = 0;
-            break;
-
-        case EVT_OX_INJURY:
-            screen_println("ONE OF YOUR OXEN IS INJURED!");
-            game.oxen -= rand_range(10, 30);
-            if (game.oxen < 0) game.oxen = 0;
-            break;
-
-        case EVT_THIEF:
-            screen_println("A THIEF SNEAKS INTO CAMP!");
-            {
-                uint8_t what = rand_range(1, 4);
-                if (what == 1) {
-                    int16_t stolen = rand_range(10, 40);
-                    if (stolen > game.cash) stolen = game.cash;
-                    printf("HE STOLE $%d!\n", stolen);
-                    game.cash -= stolen;
-                } else if (what == 2) {
-                    int16_t stolen = rand_range(10, 30);
-                    printf("HE STOLE %d LBS OF FOOD!\n", stolen);
-                    game.food -= stolen;
-                    if (game.food < 0) game.food = 0;
-                } else if (what == 3) {
-                    int16_t stolen = rand_range(20, 80);
-                    printf("HE STOLE %d ROUNDS!\n", stolen);
-                    game.ammo -= stolen;
-                    if (game.ammo < 0) game.ammo = 0;
-                } else {
-                    screen_println("HE STOLE SOME CLOTHING!");
-                    game.clothing -= rand_range(5, 20);
-                    if (game.clothing < 0) game.clothing = 0;
-                }
-            }
-            break;
-
-        case EVT_COLD_WEATHER:
-            screen_println("BITTERLY COLD WEATHER!");
-            if (game.clothing >= 40) {
-                screen_println("YOUR WARM CLOTHING HELPS.");
-            } else {
-                screen_println("YOU DON'T HAVE ENOUGH WARM");
-                screen_println("CLOTHING. PEOPLE ARE");
-                screen_println("GETTING FROSTBITE!");
-                game.party_health -= 10;
-                game.sick = true;
-            }
-            break;
-
-        case EVT_FIND_WAGON:
-            screen_println("YOU FIND AN ABANDONED WAGON!");
-            screen_println("YOU SALVAGE SOME SUPPLIES.");
-            game.food += rand_range(10, 30);
-            game.misc_supplies += rand_range(5, 15);
-            break;
-
-        default:
-            break;
+    case EVT_WAGON_BREAK:
+        event_wagon_break();
+        return;
+    case EVT_ILLNESS:
+        event_illness();
+        return;
+    case EVT_BAD_WEATHER:
+        event_bad_weather();
+        return;
+    case EVT_BANDITS:
+        event_bandits();
+        return;
+    case EVT_WILD_ANIMALS:
+        screen_println("WILD ANIMALS ATTACK!");
+        if (game.ammo >= 20) {
+            screen_println("YOU DRIVE THEM OFF!");
+            game.ammo -= 20;
+        } else {
+            screen_println("THEY DAMAGE YOUR SUPPLIES.");
+            sub_clamp(&game.food, rand_range(10, 30));
+            game.party_health -= 8;
+        }
+        return;
+    case EVT_LOST_TRAIL:
+        screen_println("YOUVE LOST THE TRAIL!");
+        sub_clamp(&game.food, rand_range(5, 15));
+        return;
+    case EVT_HEAVY_FOG:
+        screen_println("HEAVY FOG -- LOSS OF TIME.");
+        return;
+    case EVT_POISONED_WATER:
+        screen_println("BAD WATER! CONTAMINATED!");
+        game.party_health -= rand_range(5, 15);
+        game.sick = true;
+        return;
+    case EVT_ROUGH_TRAIL:
+        screen_println("VERY ROUGH TRAIL!");
+        sub_clamp(&game.misc_supplies, rand_range(3, 10));
+        return;
+    case EVT_HAIL_STORM:
+        screen_println("HAIL STORM! SUPPLIES DAMAGED!");
+        sub_clamp(&game.food, rand_range(5, 15));
+        sub_clamp(&game.misc_supplies, rand_range(2, 8));
+        return;
+    case EVT_FIRE:
+        screen_println("FIRE IN CAMP!");
+        sub_clamp(&game.food, rand_range(20, 50));
+        sub_clamp(&game.misc_supplies, rand_range(5, 15));
+        return;
+    case EVT_OX_INJURY:
+        screen_println("AN OX IS INJURED!");
+        sub_clamp(&game.oxen, rand_range(10, 30));
+        return;
+    case EVT_THIEF:
+        screen_println("A THIEF IN CAMP!");
+        loss = rand_range(10, 30);
+        sub_clamp(&game.food, loss);
+        sub_clamp(&game.cash, rand_range(5, 20));
+        return;
+    case EVT_COLD_WEATHER:
+        screen_println("BITTER COLD!");
+        if (game.clothing >= 40) {
+            screen_println("YOUR CLOTHING HELPS.");
+        } else {
+            screen_println("NOT ENOUGH WARM CLOTHING!");
+            game.party_health -= 10;
+        }
+        return;
+    case EVT_FIND_WAGON:
+        screen_println("YOU FIND AN ABANDONED WAGON!");
+        game.food += rand_range(10, 30);
+        game.misc_supplies += rand_range(5, 15);
+        return;
+    case EVT_INDIAN_HELP:
+        screen_println("FRIENDLY NATIVES SHARE FOOD.");
+        game.food += rand_range(15, 35);
+        return;
+    case EVT_BERRY_PICKING:
+        screen_println("YOU FIND WILD BERRIES!");
+        game.food += rand_range(5, 20);
+        return;
+    case EVT_GRAVE_MARKER:
+        screen_println("A GRAVE MARKER BY THE TRAIL.");
+        screen_println("A SOBERING SIGHT.");
+        return;
+    default:
+        return;
     }
 }
 
 // ============================================================
-// Riders encounter (from original BASIC ~line 1400)
-// ============================================================
 void event_riders(void)
 {
+    char c;
+    bool hostile;
+
     screen_println("");
-    screen_println("RIDERS AHEAD! THEY DON'T LOOK");
-    screen_println("FRIENDLY...");
-    screen_println("");
-    screen_println("WHAT DO YOU DO?");
-    screen_println("  1. ATTEMPT TO RUN");
-    screen_println("  2. ATTACK");
-    screen_println("  3. CONTINUE AND HOPE FOR");
-    screen_println("     THE BEST");
-    screen_println("  4. CIRCLE THE WAGONS");
+    screen_println("RIDERS AHEAD!");
+    screen_println("  1. RUN  2. ATTACK");
+    screen_println("  3. WAIT 4. CIRCLE WAGONS");
     screen_print("CHOICE: ");
-    char c = screen_get_key();
+    c = screen_get_key();
     printf("%c\n", c);
 
-    // Are they actually hostile?
-    bool hostile = rand_percent(50);
+    hostile = rand_percent(50);
 
     if (!hostile) {
-        screen_println("");
-        screen_println("THEY WERE FRIENDLY TRAVELERS!");
+        screen_println("THEY WERE FRIENDLY!");
         if (c == '2') {
             screen_println("BUT YOU ATTACKED THEM!");
-            screen_println("THEY FIGHT BACK.");
-            game.ammo -= rand_range(10, 30);
-            if (game.ammo < 0) game.ammo = 0;
+            sub_clamp(&game.ammo, rand_range(10, 30));
             game.party_health -= 5;
-        } else {
-            screen_println("THEY SHARE NEWS OF THE TRAIL.");
         }
         return;
     }
 
-    // Hostile riders
-    screen_println("");
-    screen_println("THEY'RE BANDITS!");
-
-    switch (c) {
-        case '1':
-            // Run
-            if (game.oxen > 100) {
-                screen_println("YOUR OXEN OUTRUN THEM!");
-            } else {
-                screen_println("THEY CATCH UP TO YOU!");
-                game.food -= rand_range(10, 25);
-                game.cash -= rand_range(5, 20);
-                if (game.food < 0) game.food = 0;
-                if (game.cash < 0) game.cash = 0;
-            }
-            break;
-
-        case '2':
-            // Fight
-            if (game.ammo >= 30) {
-                screen_println("YOU FIGHT THEM OFF!");
-                game.ammo -= rand_range(20, 40);
-                if (game.ammo < 0) game.ammo = 0;
-                if (rand_percent(30)) {
-                    screen_println("BUT SOMEONE WAS INJURED.");
-                    game.party_health -= 10;
-                }
-            } else {
-                screen_println("NOT ENOUGH AMMO TO FIGHT!");
-                game.food -= rand_range(15, 40);
-                game.cash -= rand_range(10, 30);
-                if (game.food < 0) game.food = 0;
-                if (game.cash < 0) game.cash = 0;
-            }
-            break;
-
-        case '4':
-            // Circle wagons
-            screen_println("YOU CIRCLE THE WAGONS AND");
-            screen_println("HOLD THEM OFF!");
-            game.ammo -= rand_range(10, 20);
-            if (game.ammo < 0) game.ammo = 0;
-            break;
-
-        default:
-            // Hope for the best
-            if (rand_percent(50)) {
-                screen_println("THEY RIDE PAST! LUCKY!");
-            } else {
-                screen_println("THEY ROB YOU!");
-                game.food -= rand_range(10, 30);
-                game.cash -= rand_range(5, 25);
-                if (game.food < 0) game.food = 0;
-                if (game.cash < 0) game.cash = 0;
-            }
-            break;
+    screen_println("THEYRE BANDITS!");
+    if (c == '1') {
+        if (game.oxen > 100) {
+            screen_println("YOU OUTRUN THEM!");
+        } else {
+            screen_println("THEY CATCH YOU!");
+            sub_clamp(&game.food, rand_range(10, 25));
+            sub_clamp(&game.cash, rand_range(5, 20));
+        }
+    } else if (c == '2') {
+        if (game.ammo >= 30 && rand_percent(60)) {
+            screen_println("YOU DRIVE THEM OFF!");
+            sub_clamp(&game.ammo, rand_range(15, 30));
+        } else {
+            screen_println("THEY OVERPOWER YOU!");
+            sub_clamp(&game.food, rand_range(15, 35));
+            game.party_health -= 10;
+        }
+    } else if (c == '4') {
+        screen_println("YOU CIRCLE THE WAGONS.");
+        if (!rand_percent(60)) {
+            screen_println("THEY ATTACK ANYWAY!");
+            sub_clamp(&game.ammo, rand_range(10, 20));
+            game.party_health -= 5;
+        }
+    } else {
+        if (!rand_percent(50)) {
+            screen_println("THEY ROB YOU!");
+            sub_clamp(&game.food, rand_range(10, 25));
+        }
     }
 }
 
 // ============================================================
-// Illness event
-// ============================================================
 void event_illness(void)
 {
-    uint8_t illness = rand_range(1, 6);
+    uint8_t illness, victim, damage;
+    const char *name;
+    PartyMember *p;
 
-    switch (illness) {
-        case 1:
-            screen_println("TYPHOID FEVER STRIKES!");
-            game.party_health -= 15;
-            break;
-        case 2:
-            screen_println("CHOLERA! VERY DANGEROUS!");
-            game.party_health -= 20;
-            break;
-        case 3:
-            screen_println("MEASLES BREAK OUT!");
-            game.party_health -= 10;
-            break;
-        case 4:
-            screen_println("DYSENTERY - VERY WEAKENING!");
-            game.party_health -= 12;
-            break;
-        case 5:
-            screen_println("A SNAKE BITE!");
-            game.party_health -= 8;
-            break;
-        default:
-            screen_println("A BROKEN ARM!");
-            game.injuries++;
-            game.party_health -= 5;
-            break;
+    illness = rand_range(1, 8);
+
+    // Find a living member
+    victim = rand_range(0, MAX_PARTY_MEMBERS - 1);
+    if (!game.party[victim].alive) {
+        for (victim = 0; victim < MAX_PARTY_MEMBERS; victim++) {
+            if (game.party[victim].alive) break;
+        }
     }
+    if (victim >= MAX_PARTY_MEMBERS) return;
 
+    p = &game.party[victim];
+
+    if (illness == 1)      { name = "TYPHOID";     p->illness_type = ILL_TYPHOID;  p->sick_days = rand_range(5,12); damage = 20; }
+    else if (illness == 2) { name = "CHOLERA";     p->illness_type = ILL_CHOLERA;  p->sick_days = rand_range(3,8);  damage = 30; }
+    else if (illness == 3) { name = "MEASLES";     p->illness_type = ILL_MEASLES;  p->sick_days = rand_range(7,14); damage = 15; }
+    else if (illness == 4) { name = "DYSENTERY";   p->illness_type = ILL_DYSENTERY;p->sick_days = rand_range(5,10); damage = 20; }
+    else if (illness == 5) { name = "SNAKE BITE";  p->illness_type = ILL_SNAKEBITE;p->sick_days = rand_range(3,7);  damage = 15; }
+    else if (illness == 6) { name = "BROKEN ARM";  p->illness_type = ILL_BROKEN_ARM;p->sick_days = rand_range(10,20);damage = 10; }
+    else if (illness == 7) { name = "FEVER";       p->illness_type = ILL_FEVER;    p->sick_days = rand_range(3,8);  damage = 15; }
+    else                   { name = "EXHAUSTION";  p->illness_type = ILL_EXHAUSTION;p->sick_days = rand_range(2,5); damage = 10; }
+
+    if (p->health > damage) p->health -= damage;
+    else p->health = 0;
+
+    printf("%s HAS %s!\n", p->name, name);
+    game.party_health -= 8;
     game.sick = true;
-    game.illness_counter++;
 
-    // If they have medicine/misc supplies, less damage
-    if (game.misc_supplies > 20) {
-        screen_println("YOUR MEDICAL SUPPLIES HELP.");
-        game.party_health += 5;
+    if (game.misc_supplies > 15) {
+        screen_println("MEDICAL SUPPLIES HELP.");
+        p->health += 8;
         game.misc_supplies -= 5;
     }
 }
 
 // ============================================================
-// Wagon breakdown
-// ============================================================
 void event_wagon_break(void)
 {
     uint8_t what = rand_range(1, 3);
 
-    switch (what) {
-        case 1:
-            screen_println("BROKEN WAGON WHEEL!");
-            break;
-        case 2:
-            screen_println("BROKEN WAGON AXLE!");
-            break;
-        default:
-            screen_println("BROKEN WAGON TONGUE!");
-            break;
-    }
-
-    if (game.misc_supplies >= 10) {
-        screen_println("YOU USE SPARE PARTS TO FIX IT.");
-        game.misc_supplies -= 10;
+    if (what == 1) {
+        screen_println("BROKEN WHEEL!");
+        if (game.wheels > 0) { screen_println("USED SPARE."); game.wheels--; }
+        else if (game.misc_supplies >= 10) { screen_println("REPAIRED."); game.misc_supplies -= 10; }
+        else { screen_println("NO PARTS! LOST TIME."); sub_clamp(&game.food, rand_range(5,15)); }
+    } else if (what == 2) {
+        screen_println("BROKEN AXLE!");
+        if (game.axles > 0) { screen_println("USED SPARE."); game.axles--; }
+        else if (game.misc_supplies >= 15) { screen_println("REPAIRED."); game.misc_supplies -= 15; }
+        else { screen_println("NO PARTS! LOST DAYS."); sub_clamp(&game.food, rand_range(10,25)); game.party_health -= 5; }
     } else {
-        screen_println("YOU DON'T HAVE SPARE PARTS!");
-        screen_println("YOU LOSE TIME MAKING REPAIRS.");
-        game.food -= rand_range(5, 15);
-        if (game.food < 0) game.food = 0;
+        screen_println("BROKEN TONGUE!");
+        if (game.tongues > 0) { screen_println("USED SPARE."); game.tongues--; }
+        else if (game.misc_supplies >= 12) { screen_println("REPAIRED."); game.misc_supplies -= 12; }
+        else { screen_println("NO PARTS!"); sub_clamp(&game.food, rand_range(8,20)); }
     }
 }
 
-// ============================================================
-// Bad weather
 // ============================================================
 void event_bad_weather(void)
 {
     if (game.date_month >= 10) {
-        screen_println("BLIZZARD! HEAVY SNOW!");
+        screen_println("BLIZZARD!");
         game.blizzard_counter = 2;
         game.party_health -= 8;
-        game.food -= rand_range(5, 15);
-        if (game.food < 0) game.food = 0;
+        sub_clamp(&game.food, rand_range(5, 15));
     } else if (game.date_month >= 7) {
-        screen_println("TERRIBLE THUNDERSTORMS!");
-        game.food -= rand_range(3, 10);
-        if (game.food < 0) game.food = 0;
+        screen_println("THUNDERSTORMS!");
+        sub_clamp(&game.food, rand_range(3, 10));
     } else {
-        screen_println("HEAVY RAIN SLOWS YOU DOWN.");
+        screen_println("HEAVY RAIN.");
     }
 }
 
 // ============================================================
-// River crossing
-// Based on original BASIC river-fording logic (~line 850)
-// ============================================================
 void event_river_crossing(void)
 {
-    uint16_t river_depth;
+    uint16_t depth;
     char choice;
 
-    // Random river conditions
-    river_depth = rand_range(2, 20);  // feet
-
-    // Future: gfx_draw_scene(SCENE_RIVER);
+    depth = rand_range(2, 20);
     gfx_petscii_river();
+    printf("DEPTH: %u FT  WIDTH: ~%u FT\n", depth, depth * 20);
 
-    printf("RIVER DEPTH: %u FEET\n", river_depth);
-    printf("RIVER WIDTH: ~%u FEET\n", river_depth * 20);
-    screen_println("");
+    if (depth <= 5) screen_println("LOOKS FORDABLE.");
+    else screen_println("DEEP AND FAST!");
 
-    if (river_depth <= 5) {
-        screen_println("THE RIVER LOOKS FORDABLE.");
-        screen_println("  1. ATTEMPT TO FORD");
-        screen_println("  2. CAULK WAGON & FLOAT");
-        screen_println("  3. WAIT FOR CONDITIONS");
-        screen_println("     TO IMPROVE");
-    } else {
-        screen_println("THE RIVER IS DEEP AND FAST!");
-        screen_println("  1. ATTEMPT TO FORD (RISKY!)");
-        screen_println("  2. CAULK WAGON & FLOAT");
-        screen_println("  3. WAIT FOR CONDITIONS");
-        screen_println("     TO IMPROVE");
-    }
-
+    screen_println("  1. FORD  2. FLOAT  3. WAIT");
     screen_print("CHOICE: ");
     choice = screen_get_key();
     printf("%c\n", choice);
 
-    switch (choice) {
-        case '1':
-            // Ford the river
-            if (river_depth <= 5) {
-                if (rand_percent(80)) {
-                    screen_println("YOU SAFELY FORD THE RIVER!");
-                } else {
-                    screen_println("TROUBLE! YOU LOSE SOME FOOD");
-                    screen_println("IN THE CROSSING.");
-                    game.food -= rand_range(10, 30);
-                    if (game.food < 0) game.food = 0;
-                }
+    if (choice == '1') {
+        if (depth <= 5) {
+            if (rand_percent(80)) screen_println("CROSSED SAFELY!");
+            else { screen_println("LOST SOME FOOD!"); sub_clamp(&game.food, rand_range(10,30)); }
+        } else {
+            if (rand_percent(30)) {
+                screen_println("MADE IT ACROSS!");
             } else {
-                // Deep river = dangerous
-                if (rand_percent(30)) {
-                    screen_println("YOU MAKE IT ACROSS!");
-                } else {
-                    screen_println("DISASTER! THE WAGON TIPS!");
-                    game.food -= rand_range(20, 50);
-                    game.clothing -= rand_range(10, 20);
-                    game.misc_supplies -= rand_range(5, 15);
-                    if (game.food < 0) game.food = 0;
-                    if (game.clothing < 0) game.clothing = 0;
-                    if (game.misc_supplies < 0) game.misc_supplies = 0;
-                    if (rand_percent(20)) {
-                        screen_println("SOMEONE WAS SWEPT AWAY!");
-                        death_member(rand_range(1, 4));
-                    }
+                screen_println("WAGON TIPPED!");
+                sub_clamp(&game.food, rand_range(20,50));
+                sub_clamp(&game.clothing, rand_range(10,20));
+                if (rand_percent(20)) {
+                    screen_println("SOMEONE SWEPT AWAY!");
+                    death_member(rand_range(1, 4));
                 }
             }
-            break;
-
-        case '2':
-            // Float across
-            if (rand_percent(70)) {
-                screen_println("YOU FLOAT ACROSS SAFELY!");
-            } else {
-                screen_println("THE CAULKING LEAKS!");
-                game.food -= rand_range(5, 20);
-                game.ammo -= rand_range(10, 30);
-                if (game.food < 0) game.food = 0;
-                if (game.ammo < 0) game.ammo = 0;
-            }
-            break;
-
-        default:
-            // Wait
-            screen_println("YOU CAMP BY THE RIVER FOR A");
-            screen_println("FEW DAYS, WAITING FOR THE");
-            screen_println("WATER LEVEL TO DROP.");
-            game.food -= rand_range(5, 15);
-            if (game.food < 0) game.food = 0;
-            // Advance date a bit
-            game.date_day += 3;
-            if (game.date_day > 30) {
-                game.date_day -= 30;
-                game.date_month++;
-            }
-            screen_println("THE RIVER IS CALMER NOW.");
-            screen_println("YOU CROSS SAFELY.");
-            break;
+        }
+    } else if (choice == '2') {
+        if (rand_percent(70)) screen_println("FLOATED SAFELY!");
+        else { screen_println("CAULKING LEAKED!"); sub_clamp(&game.food, rand_range(5,20)); sub_clamp(&game.ammo, rand_range(10,30)); }
+    } else {
+        screen_println("YOU WAIT...");
+        sub_clamp(&game.food, rand_range(5,15));
+        travel_update_date(3);
+        screen_println("CROSSED SAFELY.");
     }
 }
 
 // ============================================================
-// Bandits attack
-// ============================================================
 void event_bandits(void)
 {
-    screen_println("BANDITS ATTACK YOUR WAGON!");
-    screen_println("");
-    screen_println("  1. FIGHT BACK");
-    screen_println("  2. SURRENDER SUPPLIES");
+    char c;
+    screen_println("BANDITS ATTACK!");
+    screen_println("  1. FIGHT  2. SURRENDER");
     screen_print("CHOICE: ");
-    char c = screen_get_key();
+    c = screen_get_key();
     printf("%c\n", c);
 
     if (c == '1') {
         if (game.ammo >= 40) {
             screen_println("YOU FIGHT THEM OFF!");
-            game.ammo -= rand_range(20, 40);
-            if (game.ammo < 0) game.ammo = 0;
+            sub_clamp(&game.ammo, rand_range(20, 40));
             if (rand_percent(25)) {
-                screen_println("BUT SOMEONE GOT HURT.");
+                screen_println("SOMEONE GOT HURT.");
                 game.party_health -= 10;
             }
         } else {
-            screen_println("NOT ENOUGH AMMO! THEY");
-            screen_println("OVERPOWER YOU AND TAKE");
-            screen_println("YOUR SUPPLIES!");
-            game.food -= rand_range(20, 40);
-            game.cash -= rand_range(10, 40);
-            if (game.food < 0) game.food = 0;
-            if (game.cash < 0) game.cash = 0;
+            screen_println("NOT ENOUGH AMMO!");
+            sub_clamp(&game.food, rand_range(20, 40));
+            sub_clamp(&game.cash, rand_range(10, 40));
         }
     } else {
-        screen_println("YOU GIVE THEM SOME SUPPLIES");
-        screen_println("AND THEY RIDE OFF.");
-        game.food -= rand_range(15, 30);
-        game.cash -= rand_range(5, 20);
-        if (game.food < 0) game.food = 0;
-        if (game.cash < 0) game.cash = 0;
+        screen_println("YOU GIVE THEM SUPPLIES.");
+        sub_clamp(&game.food, rand_range(15, 30));
+        sub_clamp(&game.cash, rand_range(5, 20));
+    }
+}
+
+// ============================================================
+void event_trading(void)
+{
+    uint8_t offer;
+    char c;
+
+    screen_println("");
+    screen_println("ANOTHER WAGON WANTS TO TRADE.");
+
+    offer = rand_range(1, 4);
+    if (offer == 1)      screen_println("20 CLOTHING FOR 30 FOOD?");
+    else if (offer == 2) screen_println("100 AMMO FOR 25 CLOTHING?");
+    else if (offer == 3) screen_println("25 FOOD FOR 150 AMMO?");
+    else                 screen_println("$25 FOR OX REPAIRS?");
+
+    screen_println("  1. ACCEPT  2. DECLINE");
+    screen_print("CHOICE: ");
+    c = screen_get_key();
+    printf("%c\n", c);
+
+    if (c != '1') { screen_println("NO TRADE."); return; }
+
+    if (offer == 1 && game.clothing >= 20) {
+        game.clothing -= 20; game.food += 30; screen_println("TRADED!");
+    } else if (offer == 2 && game.ammo >= 100) {
+        game.ammo -= 100; game.clothing += 25; screen_println("TRADED!");
+    } else if (offer == 3 && game.food >= 25) {
+        game.food -= 25; game.ammo += 150; screen_println("TRADED!");
+    } else if (offer == 4 && game.cash >= 25) {
+        game.cash -= 25; game.oxen += 40; screen_println("TRADED!");
+    } else {
+        screen_println("NOT ENOUGH TO TRADE.");
     }
 }

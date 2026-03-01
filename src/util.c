@@ -1,15 +1,7 @@
-// util.c - Oregon Trail C64 - Utility functions
-// Random number generation and helpers
-
 #include <stdlib.h>
 #include <c64/cia.h>
 #include "game.h"
 
-// ============================================================
-// Seed the RNG from CIA timers (hardware entropy on C64)
-// The CIA timers free-run and give different values each time.
-// oscar64: cia1.ta and cia2.ta are volatile word (16-bit)
-// ============================================================
 static bool rng_seeded = false;
 
 static void seed_rng(void)

@@ -1,111 +1,102 @@
-// main.c - Oregon Trail C64 - Entry point
-// oscar64 cross-compiler
-// Ported from the 1978 Creative Computing BASIC version by
-// Don Rawitsch, Bill Heinemann, Paul Dillenberger
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <c64/vic.h>
-#include <c64/cia.h>
-
 #include "game.h"
 #include "gfx.h"
 
-// ============================================================
-// Global game state
-// ============================================================
 GameState game;
 
-// ============================================================
-// Landmark table
-// The original BASIC had landmarks at fixed mile intervals.
-// This table gives them names and features for the graphical version.
-// ============================================================
+// 30 landmarks - short descriptions to save RAM
 const Landmark landmarks[] = {
-    // name                     miles  fort   river
-    { "INDEPENDENCE, MO",         0,  true,  false },
-    { "KANSAS RIVER",            102,  false, true  },
-    { "BIG BLUE RIVER",          220,  false, true  },
-    { "FORT KEARNEY",            340,  true,  false },
-    { "CHIMNEY ROCK",            554,  false, false },
-    { "FORT LARAMIE",            640,  true,  false },
-    { "INDEPENDENCE ROCK",       830,  false, false },
-    { "SOUTH PASS",              932,  false, false },
-    { "FORT BRIDGER",           1020,  true,  false },
-    { "GREEN RIVER",            1063,  false, true  },
-    { "SODA SPRINGS",           1170,  false, false },
-    { "FORT HALL",              1220,  true,  false },
-    { "SNAKE RIVER",            1330,  false, true  },
-    { "FORT BOISE",             1430,  true,  false },
-    { "BLUE MOUNTAINS",         1630,  false, false },
-    { "THE DALLES",             1830,  false, true  },
-    { "WILLAMETTE VALLEY",      2040,  false, false },
+//   name                    mile  flags           terrain        desc
+    {"INDEPENDENCE, MO",       0, LM_TOWN|LM_FORT, TERRAIN_PRAIRIE, "JUMPING-OFF POINT"},
+    {"KANSAS RIVER",         102, LM_RIVER,        TERRAIN_PRAIRIE, ""},
+    {"ALCOVE SPRING",        155, LM_LANDMARK,     TERRAIN_PRAIRIE, "BEAUTIFUL CAMPSITE"},
+    {"BIG BLUE RIVER",       185, LM_RIVER,        TERRAIN_PRAIRIE, ""},
+    {"FORT KEARNEY",         304, LM_FORT|LM_LANDMARK, TERRAIN_PLAINS, "MILITARY POST"},
+    {"PLATTE RIVER",         400, LM_LANDMARK,     TERRAIN_PLAINS,  "WIDE SHALLOW RIVER"},
+    {"ASH HOLLOW",           490, LM_LANDMARK,     TERRAIN_HILLS,   "STEEP DESCENT"},
+    {"COURTHOUSE ROCK",      520, LM_LANDMARK,     TERRAIN_PLAINS,  "TOWERING FORMATION"},
+    {"CHIMNEY ROCK",         554, LM_LANDMARK,     TERRAIN_PLAINS,  "FAMOUS SPIRE"},
+    {"SCOTTS BLUFF",         585, LM_LANDMARK,     TERRAIN_HILLS,   "STEEP BLUFFS"},
+    {"FORT LARAMIE",         640, LM_FORT|LM_LANDMARK, TERRAIN_HILLS, "REST STOP"},
+    {"REGISTER CLIFF",       680, LM_LANDMARK,     TERRAIN_HILLS,   "NAMES IN STONE"},
+    {"INDEPENDENCE ROCK",    830, LM_LANDMARK,     TERRAIN_HILLS,   "GREAT REGISTER"},
+    {"DEVILS GATE",          835, LM_LANDMARK,     TERRAIN_MOUNTAINS,"GRANITE CLEFT"},
+    {"SOUTH PASS",           914, LM_LANDMARK|LM_SPLIT, TERRAIN_MOUNTAINS,"CONTINENTAL DIVIDE"},
+    {"PACIFIC SPRINGS",      932, LM_LANDMARK,     TERRAIN_MOUNTAINS,"WATER FLOWS WEST"},
+    {"FORT BRIDGER",        1020, LM_FORT,         TERRAIN_MOUNTAINS,"TRADING POST"},
+    {"SODA SPRINGS",        1120, LM_LANDMARK,     TERRAIN_MOUNTAINS,"MINERAL SPRINGS"},
+    {"FORT HALL",           1220, LM_FORT|LM_LANDMARK, TERRAIN_DESERT,"HBC POST"},
+    {"SNAKE RIVER",         1330, LM_RIVER|LM_LANDMARK, TERRAIN_DESERT,"DEEP CANYON"},
+    {"3 ISLAND CROSSING",   1370, LM_RIVER,        TERRAIN_DESERT,  ""},
+    {"FORT BOISE",          1430, LM_FORT,         TERRAIN_DESERT,  "LAST SUPPLY STOP"},
+    {"BLUE MOUNTAINS",      1600, LM_LANDMARK,     TERRAIN_MOUNTAINS,"STEEP RANGES"},
+    {"GRANDE RONDE",        1630, LM_LANDMARK,     TERRAIN_FOREST,  "GREEN VALLEY"},
+    {"WHITMAN MISSION",     1690, LM_LANDMARK,     TERRAIN_HILLS,   "SMALL MISSION"},
+    {"FORT WALLA WALLA",    1720, LM_FORT,         TERRAIN_HILLS,   "RIVER POST"},
+    {"THE DALLES",          1830, LM_RIVER|LM_SPLIT, TERRAIN_RIVER_VALLEY,"DANGEROUS RAPIDS"},
+    {"BARLOW PASS",         1900, LM_LANDMARK,     TERRAIN_MOUNTAINS,"TOLL ROAD"},
+    {"OREGON CITY",         2000, LM_TOWN,         TERRAIN_FOREST,  "END OF THE TRAIL"},
+    {"WILLAMETTE VALLEY",   2040, LM_TOWN,         TERRAIN_FOREST,  "YOUR NEW HOME"},
 };
 
-// ============================================================
-// Initialize a new game
-// ============================================================
-void game_init(void)
+// Trail talk
+static const char * const trail_talk[] = {
+    "REACH INDEPENDENCE ROCK BY\nJULY 4 OR RISK WINTER!",
+    "WATCH FOR CHOLERA ALONG\nTHE PLATTE. BOIL WATER!",
+    "THE SNAKE RIVER IS THE\nMOST DANGEROUS CROSSING.",
+    "PACK EXTRA CLOTHING FOR\nTHE BLUE MOUNTAINS.",
+    "BUY SUPPLIES NOW.\nPRICES ONLY GO UP.",
+    "DONT OVERLOAD YOUR WAGON.\nYOUR OXEN WILL THANK YOU.",
+    "FOLLOW THE RIVER AND\nYOU WONT GET LOST.",
+    "DYSENTERY IS THE BIGGEST\nKILLER. BOIL YOUR WATER!",
+};
+#define NUM_TALK_STRINGS 8
+
+const char *get_trail_talk(void)
 {
-    memset(&game, 0, sizeof(GameState));
-
-    game.cash          = 700;  // starting cash (original: $700)
-    game.oxen          = 0;
-    game.food          = 0;
-    game.ammo          = 0;
-    game.clothing      = 0;
-    game.misc_supplies = 0;
-
-    game.mileage       = 0;
-    game.turn_number   = 0;
-    game.date_month    = 3;    // March
-    game.date_day      = 1;
-
-    game.party_health  = 100;
-    game.injuries      = 0;
-    game.sick          = false;
-
-    game.shoot_skill   = SHOOT_FAIR;  // default
-    game.eat_level     = EAT_MODERATELY;
-
-    game.at_fort       = false;
-    game.game_over     = false;
-    game.won           = false;
-    game.phase         = PHASE_TITLE;
-
-    // All party members alive
-    for (uint8_t i = 0; i < MAX_PARTY_MEMBERS; i++) {
-        game.party_alive[i] = true;
-    }
-
-    game.south_pass_visited   = false;
-    game.chose_blue_mountains = false;
-    game.blizzard_counter     = 0;
-    game.illness_counter      = 0;
-    game.has_doctor            = false;
+    return trail_talk[rand_range(0, NUM_TALK_STRINGS - 1)];
 }
 
-// ============================================================
-// Main game loop
-// ============================================================
+void game_init(void)
+{
+    uint8_t i;
+    memset(&game, 0, sizeof(GameState));
+
+    game.cash          = 800;
+    game.date_month    = 3;
+    game.date_day      = 1;
+    game.pace          = PACE_STEADY;
+    game.rations       = RATIONS_FILLING;
+    game.party_health  = 100;
+    game.shoot_skill   = SHOOT_FAIR;
+    game.phase         = PHASE_TITLE;
+
+    for (i = 0; i < MAX_PARTY_MEMBERS; i++) {
+        game.party[i].health = 100;
+        game.party[i].alive = true;
+    }
+    strcpy(game.party[0].name, "LEADER");
+    strcpy(game.party[1].name, "SARAH");
+    strcpy(game.party[2].name, "JAMES");
+    strcpy(game.party[3].name, "EMILY");
+    strcpy(game.party[4].name, "WILLIAM");
+}
+
 int main(void)
 {
-    // Initialize screen
     screen_init();
     gfx_init();
 
-    // Game loop - can restart
     while (true) {
         game_init();
-
-        // Title screen
         title_show();
-
-        // Instructions
         instructions_show();
+        party_name_setup();
 
-        // Shooting skill selection
+        // Shooting skill
         screen_clear();
         screen_println("HOW GOOD A SHOT ARE YOU?");
         screen_println("");
@@ -120,33 +111,25 @@ int main(void)
         if (game.shoot_skill < 1) game.shoot_skill = 1;
         if (game.shoot_skill > 5) game.shoot_skill = 5;
 
-        // Initial shopping at Independence
         shop_initial();
 
-        // Main travel loop
         game.phase = PHASE_TRAVELING;
         while (!game.game_over && !game.won) {
             travel_turn();
         }
 
-        // End game
         if (game.won) {
             win_show();
         } else {
             death_final();
         }
 
-        // Ask to play again
         screen_println("");
         screen_println("PLAY AGAIN? (Y/N)");
-        char c = screen_get_key();
-        if (c != 'y' && c != 'Y') {
-            break;
-        }
+        if (screen_get_key() != 'Y') break;
     }
 
     screen_clear();
     screen_println("THANKS FOR PLAYING!");
-    screen_println("OREGON TRAIL FOR C64");
     return 0;
 }

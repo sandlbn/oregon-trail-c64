@@ -1,7 +1,3 @@
-// game.h - Oregon Trail C64 - Core game state and constants
-// oscar64 cross-compiler for C64
-// Ported from the 1978 Creative Computing BASIC version
-
 #ifndef GAME_H
 #define GAME_H
 
@@ -13,19 +9,85 @@
 // ============================================================
 
 #define TOTAL_TRAIL_MILES    2040
-#define MILES_PER_TURN       200  // approximate, varies
 #define MAX_PARTY_MEMBERS      5
-#define NUM_LANDMARKS         16
-#define NUM_LANDMARKS_ACTUAL  17
+#define MAX_NAME_LEN           9
+#define NUM_LANDMARKS         30
 
+// ============================================================
+// Terrain types (affects visuals + events)
+// ============================================================
+#define TERRAIN_PRAIRIE      0
+#define TERRAIN_PLAINS       1
+#define TERRAIN_HILLS        2
+#define TERRAIN_MOUNTAINS    3
+#define TERRAIN_DESERT       4
+#define TERRAIN_FOREST       5
+#define TERRAIN_RIVER_VALLEY 6
+
+// ============================================================
+// Weather types
+// ============================================================
+#define WEATHER_FAIR         0
+#define WEATHER_WARM         1
+#define WEATHER_HOT          2
+#define WEATHER_COOL         3
+#define WEATHER_COLD         4
+#define WEATHER_RAINY        5
+#define WEATHER_SNOWY        6
+#define WEATHER_FOGGY        7
+
+// ============================================================
+// Travel pace
+// ============================================================
+#define PACE_STOPPED         0
+#define PACE_STEADY          1
+#define PACE_STRENUOUS       2
+#define PACE_GRUELING        3
+
+// ============================================================
+// Food rations
+// ============================================================
+#define RATIONS_FILLING      1
+#define RATIONS_MEAGER       2
+#define RATIONS_BAREBONES    3
+
+// ============================================================
+// Shooting expertise
+// ============================================================
+#define SHOOT_ACE            1
+#define SHOOT_GOOD           2
+#define SHOOT_FAIR           3
+#define SHOOT_POOR           4
+#define SHOOT_GREENHORN      5
+
+// ============================================================
+// Game phases
+// ============================================================
+#define PHASE_TITLE          0
+#define PHASE_INSTRUCTIONS   1
+#define PHASE_SHOPPING       2
+#define PHASE_TRAVELING      3
+#define PHASE_FORT           4
+#define PHASE_HUNTING        5
+#define PHASE_RIVER          6
+#define PHASE_EVENT          7
+#define PHASE_GAMEOVER       8
+#define PHASE_WIN            9
+#define PHASE_MAP           10
+#define PHASE_REST          11
+
+// ============================================================
 // Spending categories at fort
+// ============================================================
 #define CAT_OXEN        0
 #define CAT_FOOD        1
 #define CAT_AMMO        2
 #define CAT_CLOTHING    3
 #define CAT_MISC        4
 
-// Event types for random encounters
+// ============================================================
+// Event types
+// ============================================================
 #define EVT_NONE              0
 #define EVT_WAGON_BREAK       1
 #define EVT_ILLNESS           2
@@ -43,108 +105,139 @@
 #define EVT_THIEF            14
 #define EVT_COLD_WEATHER     15
 #define EVT_FIND_WAGON       16
+#define EVT_INDIAN_HELP      17
+#define EVT_BERRY_PICKING    18
+#define EVT_BUFFALO_CHIPS    19
+#define EVT_GRAVE_MARKER     20
+#define EVT_BROKEN_WHEEL     21
+#define EVT_BROKEN_AXLE      22
+#define EVT_BROKEN_TONGUE    23
 
+// ============================================================
 // Hunting results
+// ============================================================
 #define HUNT_MISS           0
 #define HUNT_POOR           1
 #define HUNT_FAIR           2
 #define HUNT_GOOD           3
 
-// Game phases / screens
-#define PHASE_TITLE         0
-#define PHASE_INSTRUCTIONS  1
-#define PHASE_SHOPPING      2
-#define PHASE_TRAVELING     3
-#define PHASE_FORT          4
-#define PHASE_HUNTING       5
-#define PHASE_RIVER         6
-#define PHASE_EVENT         7
-#define PHASE_GAMEOVER      8
-#define PHASE_WIN           9
-
-// Difficulty / shooting expertise (from original BASIC)
-#define SHOOT_ACE           1  // best
-#define SHOOT_GOOD          2
-#define SHOOT_FAIR          3
-#define SHOOT_POOR          4
-#define SHOOT_GREENHORN     5
-
-// Eating levels
-#define EAT_POORLY          1
-#define EAT_MODERATELY      2
-#define EAT_WELL            3
+// ============================================================
+// Landmark flags (bitfield)
+// ============================================================
+#define LM_FORT         0x01   // Has a fort/store
+#define LM_RIVER        0x02   // River crossing required
+#define LM_SPLIT        0x04   // Route choice available
+#define LM_LANDMARK     0x08   // Notable landmark (show description)
+#define LM_TOWN         0x10   // Settlement/town
 
 // ============================================================
 // Landmark data
 // ============================================================
 typedef struct {
-    const char *name;
-    uint16_t    mile_marker;  // distance from Independence, MO
-    bool        has_fort;     // can you stop at a fort here?
-    bool        has_river;    // river crossing required?
+    const char *name;          // Place name (uppercase)
+    uint16_t    mile_marker;   // Distance from Independence
+    uint8_t     flags;         // LM_ bitfield
+    uint8_t     terrain;       // TERRAIN_* constant
+    const char *description;   // Short flavor text
 } Landmark;
+
+// ============================================================
+// Party member
+// ============================================================
+typedef struct {
+    char    name[MAX_NAME_LEN + 1];
+    uint8_t health;        // 0=dead, 1-100
+    bool    alive;
+    uint8_t sick_days;     // 0=healthy, >0 = days remaining
+    uint8_t illness_type;  // Which illness (0=none)
+} PartyMember;
+
+// ============================================================
+// Illness types
+// ============================================================
+#define ILL_NONE         0
+#define ILL_TYPHOID      1
+#define ILL_CHOLERA      2
+#define ILL_MEASLES      3
+#define ILL_DYSENTERY    4
+#define ILL_SNAKEBITE    5
+#define ILL_BROKEN_ARM   6
+#define ILL_FEVER        7
+#define ILL_EXHAUSTION   8
 
 // ============================================================
 // Game State
 // ============================================================
 typedef struct {
     // Resources
-    int16_t cash;          // dollars remaining
-    int16_t oxen;          // oxen team condition (higher=better)
-    int16_t food;          // pounds of food
-    int16_t ammo;          // rounds of ammunition
-    int16_t clothing;      // sets of clothing
-    int16_t misc_supplies; // spare parts, etc.
+    int16_t cash;
+    int16_t oxen;          // Oxen team condition (higher=better)
+    int16_t food;          // Pounds of food
+    int16_t ammo;          // Rounds of ammunition
+    int16_t clothing;      // Sets of clothing
+    int16_t misc_supplies; // Spare wagon parts
+
+    // Wagon parts tracking
+    uint8_t wheels;        // Spare wheels (0-3)
+    uint8_t axles;         // Spare axles (0-3)
+    uint8_t tongues;       // Spare tongues (0-3)
 
     // Travel
-    uint16_t mileage;      // total miles traveled
-    uint8_t  turn_number;  // current turn (0-based)
-    uint8_t  date_month;   // 1=March .. 9=November (travel season)
-    uint8_t  date_day;     // day within the two-week turn
+    uint16_t mileage;      // Total miles traveled
+    uint8_t  current_landmark;  // Index into landmarks[] (last passed)
+    uint8_t  turn_number;
+    uint8_t  date_month;   // 3=March .. 12=December
+    uint8_t  date_day;     // 1-30
+    uint16_t total_days;
 
-    // Health / party
-    bool     party_alive[MAX_PARTY_MEMBERS];
-    uint8_t  party_health; // overall health 0=dead, higher=better
-    uint8_t  injuries;     // count of injuries
-    bool     sick;         // is someone ill?
+    // Pace and rations
+    uint8_t  pace;         // PACE_STEADY, STRENUOUS, GRUELING
+    uint8_t  rations;      // RATIONS_FILLING, MEAGER, BAREBONES
+
+    // Party
+    PartyMember party[MAX_PARTY_MEMBERS];
+    uint8_t  party_health; // Overall group health 0-100
 
     // Shooting
-    uint8_t  shoot_skill;  // 1-5, SHOOT_ACE to SHOOT_GREENHORN
+    uint8_t  shoot_skill;
 
-    // Eating
-    uint8_t  eat_level;    // EAT_POORLY, EAT_MODERATELY, EAT_WELL
+    // Weather
+    uint8_t  weather;      // Current WEATHER_* type
 
     // Flags
     bool     at_fort;
     bool     game_over;
     bool     won;
-    uint8_t  phase;        // current game phase
+    uint8_t  phase;
 
-    // South Pass special flags (from original)
+    // Route choice flags
     bool     south_pass_visited;
-    bool     chose_blue_mountains;
+    bool     chose_barlow_road;   // Barlow Rd vs Columbia River raft
+    uint8_t  days_resting;
 
-    // Misc counters for events
+    // Misc counters
     uint8_t  blizzard_counter;
+    bool     sick;
     uint8_t  illness_counter;
+    uint8_t  injuries;
     bool     has_doctor;
 
 } GameState;
 
 // ============================================================
-// Global game state (extern, defined in main.c)
+// Globals
 // ============================================================
 extern GameState game;
 extern const Landmark landmarks[];
 
 // ============================================================
-// Function prototypes from each module
+// Module prototypes
 // ============================================================
 
 // main.c
 void game_init(void);
 
-// screen.c - text UI (will be replaced/augmented with graphics)
+// screen.c
 void screen_init(void);
 void screen_clear(void);
 void screen_set_color(uint8_t bg, uint8_t border, uint8_t text);
@@ -155,12 +248,14 @@ void screen_print_number(int16_t num);
 void screen_wait_key(void);
 char screen_get_key(void);
 uint8_t screen_get_number(void);
+int16_t screen_get_number16(void);
 void screen_get_string(char *buf, uint8_t maxlen);
 void screen_status_bar(void);
 
 // title.c
 void title_show(void);
 void instructions_show(void);
+void party_name_setup(void);
 
 // shop.c
 void shop_initial(void);
@@ -170,9 +265,17 @@ void shop_fort(void);
 void travel_turn(void);
 void travel_choose_action(void);
 uint16_t travel_calc_miles(void);
-void travel_update_date(void);
+void travel_update_date(uint8_t days);
 bool travel_check_landmark(void);
 void travel_show_status(void);
+void travel_rest(void);
+void travel_check_supplies(void);
+void travel_change_pace(void);
+void travel_change_rations(void);
+void travel_talk_to_people(void);
+
+// map.c
+void map_show(void);
 
 // events.c
 uint8_t event_generate(void);
@@ -183,10 +286,11 @@ void    event_wagon_break(void);
 void    event_bad_weather(void);
 void    event_river_crossing(void);
 void    event_bandits(void);
+void    event_trading(void);
 
 // hunting.c
 void    hunt_begin(void);
-uint8_t hunt_shoot(void);   // returns food gained
+uint8_t hunt_shoot(void);
 void    hunt_result(uint8_t food_gained);
 
 // death.c
@@ -200,9 +304,13 @@ void win_check(void);
 void win_show(void);
 void win_score(void);
 
+// weather.c
+void weather_update(void);
+const char *weather_name(uint8_t w);
+
 // util.c
 uint8_t  rand_range(uint8_t min, uint8_t max);
 uint16_t rand16(void);
-bool     rand_percent(uint8_t chance);  // true if random < chance%
+bool     rand_percent(uint8_t chance);
 
 #endif // GAME_H

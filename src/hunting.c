@@ -1,13 +1,3 @@
-// hunting.c - Oregon Trail C64 - Hunting minigame
-//
-// TEXT VERSION: Uses the original "type BANG/BLAM quickly" mechanic.
-// The faster you type the word, the better your shot.
-//
-// GRAPHICS VERSION (TODO): Will use sprites with joystick control.
-// The gfx.h interface is ready for this - see gfx_hunt_* functions.
-//
-// Original BASIC used a timing mechanism at ~line 1700
-
 #include <stdio.h>
 #include <string.h>
 #include <conio.h>
@@ -172,7 +162,6 @@ void hunt_result(uint8_t food_gained)
     game.food += food_gained;
 
     // Can only carry so much
-    // Original game had a carrying limit from hunt
     if (food_gained > 100) {
         screen_println("YOU CAN'T CARRY ALL THAT MEAT.");
         screen_println("YOU HAD TO LEAVE SOME BEHIND.");
@@ -184,7 +173,7 @@ void hunt_result(uint8_t food_gained)
 }
 
 // ============================================================
-// FUTURE: Joystick/sprite-based hunting
+// TODO: Joystick/sprite-based hunting
 // This will replace hunt_shoot() with a real-time minigame:
 //
 // void hunt_sprite_version(void) {

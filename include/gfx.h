@@ -1,7 +1,3 @@
-    // gfx.h - Oregon Trail C64 - Graphics abstraction layer
-// This module will handle VIC-II sprites, custom charsets, and bitmap screens
-// For now it provides stubs; the text-mode game works without it.
-
 #ifndef GFX_H
 #define GFX_H
 
@@ -117,6 +113,7 @@ void gfx_petscii_wagon(void);
 void gfx_petscii_tombstone(void);
 void gfx_petscii_river(void);
 void gfx_petscii_mountains(void);
+void gfx_petscii_terrain(uint8_t terrain);
 
 // Global sprite actors
 extern SpriteActor actors[8];
